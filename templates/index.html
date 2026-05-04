@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetSentry Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            height: 100%;
+            overflow: hidden;  /* NO SCROLLING */
+            background: #0a0a0a;
+            color: #00ff88;
+            font-family: 'Courier New', monospace;
+        }
+
+        /* ── HEADER ── */
+        header {
+            background: #111;
+            padding: 10px 20px;
+            border-bottom: 2px solid #00bcd4;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            height: 55px;
+        }
+
+        header h1 {
+            font-size: 20px;
+            color: #00bcd4;
+            font-weight: bold;
+        }
+
+        header p {
+            color: #aaa;
+            font-size: 12px;
+            margin-top: 2px;
+        }
+
+        .status {
+            background: #00ff88;
+            color: #000;
+            padding: 5px 14px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        /* ── STATS ROW ── */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            padding: 10px 15px;
+            height: 100px;
+        }
+
+        .stat-card {
+            background: #111;
+            border: 1px solid #222;
+            border-radius: 8px;
+            padding: 10px 15px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .stat-card h3 {
+            font-size: 11px;
+            color: #888;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+
+        .stat-card .number {
+            font-size: 32px;
+            font-weight: bold;
+            line-height: 1;
+        }
+
+        .green  .number { color: #00ff88; }
+        .red    .number { color: #ff4444; }
+        .yellow .number { color: #ffaa00; }
+        .blue   .number { color: #4488ff; }
+
+        /* ── MAIN GRID ── */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 10px;
+            padding: 0 15px 10px;
+            height: calc(100vh - 55px - 100px - 20px);
+        }
+
+        .panel {
+            background: #111;
+            border: 1px solid #222;
+            border-radius: 8px;
+            padding: 12px 15px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .panel h2 {
+            font-size: 13px;
+            color: #00bcd4;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #222;
+            padding-bottom: 8px;
+            flex-shrink: 0;
+        }
+
+        /* ── ALERTS ── */
+        #alerts-container {
+            flex: 1;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #333 #111;
+        }
+
+        .alert-item {
+            background: #1a1a1a;
+            border-left: 4px solid #ff4444;
+            padding: 8px 10px;
+            margin-bottom: 6px;
+            border-radius: 4px;
+            font-size: 11px;
+        }
+
+        .alert-item.ML_ANOMALY     { border-color: #ffaa00; }
+        .alert-item.PORT_SCAN      { border-color: #4488ff; }
+        .alert-item.PAYLOAD_THREAT { border-color: #ff4444; }
+        .alert-item.BRUTE_FORCE    { border-color: #ff00ff; }
+        .alert-item.BLACKLISTED    { border-color: #ff6600; }
+
+        .alert-type {
+            font-weight: bold;
+            font-size: 12px;
+            margin-bottom: 3px;
+        }
+
+        .alert-meta {
+            color: #777;
+            font-size: 10px;
+            margin-bottom: 2px;
+        }
+
+        .alert-detail {
+            color: #ccc;
+            font-size: 10px;
+        }
+
+        /* ── CHART ── */
+        .chart-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 0;
+        }
+
+        .chart-container canvas {
+            max-height: 100% !important;
+            max-width: 100% !important;
+        }
+
+        /* ── BLACKLIST ── */
+        #blacklist-container {
+            flex: 1;
+            overflow-y: auto;
+            scrollbar-width: thin;
+        }
+
+        .blacklist-item {
+            background: #1a0000;
+            border: 1px solid #ff4444;
+            padding: 8px 10px;
+            margin-bottom: 6px;
+            border-radius: 4px;
+            font-size: 11px;
+        }
+
+        .blacklist-item strong {
+            font-size: 13px;
+            color: #ff4444;
+        }
+
+        .blacklist-item span {
+            color: #888;
+            font-size: 10px;
+        }
+
+        /* ── STATS PANEL ── */
+        .stats-list {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 0;
+            border-bottom: 1px solid #1a1a1a;
+            font-size: 13px;
+        }
+
+        .stat-row .label { color: #aaa; }
+        .stat-row .val   { font-weight: bold; font-size: 16px; }
+
+        .val.sqli  { color: #ff4444; }
+        .val.xss   { color: #ff8800; }
+        .val.scan  { color: #4488ff; }
+        .val.brute { color: #ff00ff; }
+        .val.ml    { color: #ffaa00; }
+
+        /* scrollbar style */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: #111; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+    </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+    <div>
+        <h1>⚡ NetSentry Dashboard</h1>
+        <p>Hybrid NIDS | Group 61 | VIT Bhopal | Dr. Ajay Kumar Phulre</p>
+    </div>
+    <div class="status">● LIVE</div>
+</header>
+
+<!-- STATS CARDS -->
+<div class="stats-row">
+    <div class="stat-card green">
+        <h3>Total Packets</h3>
+        <div class="number" id="total-packets">0</div>
+    </div>
+    <div class="stat-card red">
+        <h3>Total Alerts</h3>
+        <div class="number" id="total-alerts">0</div>
+    </div>
+    <div class="stat-card yellow">
+        <h3>ML Anomalies</h3>
+        <div class="number" id="ml-alerts">0</div>
+    </div>
+    <div class="stat-card blue">
+        <h3>Blacklisted IPs</h3>
+        <div class="number" id="blacklisted">0</div>
+    </div>
+</div>
+
+<!-- MAIN GRID -->
+<div class="main-grid">
+
+    <!-- TOP LEFT: Live Alerts -->
+    <div class="panel">
+        <h2>⚠ Live Alerts</h2>
+        <div id="alerts-container">
+            <p style="color:#555; font-size:12px;">Waiting for alerts...</p>
+        </div>
+    </div>
+
+    <!-- TOP RIGHT: Chart -->
+    <div class="panel">
+        <h2>📊 Attack Distribution</h2>
+        <div class="chart-container">
+            <canvas id="attackChart"></canvas>
+        </div>
+    </div>
+
+    <!-- BOTTOM LEFT: Blacklist -->
+    <div class="panel">
+        <h2>🚫 Blacklisted IPs</h2>
+        <div id="blacklist-container">
+            <p style="color:#555; font-size:12px;">No IPs blacklisted yet...</p>
+        </div>
+    </div>
+
+    <!-- BOTTOM RIGHT: Stats -->
+    <div class="panel">
+        <h2>📈 Detection Statistics</h2>
+        <div class="stats-list">
+            <div class="stat-row">
+                <span class="label">🔴 SQL Injection</span>
+                <span class="val sqli"  id="sqli-count">0</span>
+            </div>
+            <div class="stat-row">
+                <span class="label">🟠 XSS Attacks</span>
+                <span class="val xss"   id="xss-count">0</span>
+            </div>
+            <div class="stat-row">
+                <span class="label">🔵 Port Scans</span>
+                <span class="val scan"  id="scan-count">0</span>
+            </div>
+            <div class="stat-row">
+                <span class="label">🟣 Brute Force</span>
+                <span class="val brute" id="brute-count">0</span>
+            </div>
+            <div class="stat-row">
+                <span class="label">🟡 ML Anomalies</span>
+                <span class="val ml"    id="ml-count">0</span>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // ── Chart Setup ──
+    const ctx = document.getElementById('attackChart').getContext('2d');
+    const attackChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: ['SQL Injection', 'XSS', 'Port Scan', 'Brute Force', 'ML Anomaly'],
+            datasets: [{
+                data: [0, 0, 0, 0, 0],
+                backgroundColor: [
+                    '#ff4444',
+                    '#ff8800',
+                    '#4488ff',
+                    '#ff00ff',
+                    '#ffaa00'
+                ],
+                borderColor: '#0a0a0a',
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+                legend: {
+                    position: 'right',
+                    labels: {
+                        color: '#aaa',
+                        font: { size: 12, family: 'Courier New' },
+                        padding: 12,
+                        boxWidth: 14
+                    }
+                }
+            }
+        }
+    });
+
+    // ── Fetch Stats ──
+    async function fetchStats() {
+        try {
+            const res  = await fetch('/api/stats');
+            const data = await res.json();
+
+            document.getElementById('total-packets').textContent = data.total_packets;
+            document.getElementById('total-alerts').textContent  = data.total_alerts;
+            document.getElementById('ml-alerts').textContent     = data.ml_anomalies;
+            document.getElementById('blacklisted').textContent   = data.blacklisted_count;
+
+            document.getElementById('sqli-count').textContent  = data.sql_injection;
+            document.getElementById('xss-count').textContent   = data.xss;
+            document.getElementById('scan-count').textContent  = data.port_scan;
+            document.getElementById('brute-count').textContent = data.brute_force;
+            document.getElementById('ml-count').textContent    = data.ml_anomalies;
+
+            // Update chart
+            const vals = [
+                data.sql_injection,
+                data.xss,
+                data.port_scan,
+                data.brute_force,
+                data.ml_anomalies
+            ];
+            attackChart.data.datasets[0].data = vals;
+            attackChart.update('none');
+
+        } catch(e) {}
+    }
+
+    // ── Fetch Alerts ──
+    async function fetchAlerts() {
+        try {
+            const res    = await fetch('/api/alerts');
+            const alerts = await res.json();
+            if (!alerts.length) return;
+
+            const container = document.getElementById('alerts-container');
+            container.innerHTML = '';
+
+            alerts.slice(-15).reverse().forEach(alert => {
+                const div = document.createElement('div');
+                div.className = `alert-item ${alert.alert_type}`;
+                div.innerHTML = `
+                    <div class="alert-type">${alert.alert_type}</div>
+                    <div class="alert-meta">${alert.timestamp} | ${alert.src_ip} → ${alert.dest_ip}</div>
+                    <div class="alert-detail">${alert.message}</div>
+                `;
+                container.appendChild(div);
+            });
+
+        } catch(e) {}
+    }
+
+    // ── Fetch Blacklist ──
+    async function fetchBlacklist() {
+        try {
+            const res  = await fetch('/api/blacklist');
+            const data = await res.json();
+            const keys = Object.keys(data);
+            const container = document.getElementById('blacklist-container');
+
+            if (!keys.length) {
+                container.innerHTML = '<p style="color:#555; font-size:12px;">No IPs blacklisted yet...</p>';
+                return;
+            }
+
+            container.innerHTML = '';
+            keys.forEach(ip => {
+                const div = document.createElement('div');
+                div.className = 'blacklist-item';
+                div.innerHTML = `
+                    <strong>${ip}</strong><br>
+                    <span>Blocked: ${data[ip].blocked_at} | Alerts: ${data[ip].alert_count}</span>
+                `;
+                container.appendChild(div);
+            });
+
+        } catch(e) {}
+    }
+
+    // ── Poll every 2 seconds ──
+    setInterval(fetchStats,     2000);
+    setInterval(fetchAlerts,    2000);
+    setInterval(fetchBlacklist, 5000);
+
+    fetchStats();
+    fetchAlerts();
+    fetchBlacklist();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,8 @@
+alerts.csv
+alerts.json
+blacklist.json
+__pycache__/
+*.pyc
+*.pyo
+.env
+*.log
